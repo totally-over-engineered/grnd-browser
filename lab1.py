@@ -14,7 +14,7 @@ class URL:
     def __init__(self, url):
         try:
             self.scheme, url = url.split("://", 1)
-            assert self.scheme in ["http", "https"]
+            assert self.scheme in ["http", "https", "file"]
 
             if "/" not in url:
                 url = url + "/"
@@ -25,6 +25,8 @@ class URL:
                 self.port = 80
             elif self.scheme == "https":
                 self.port = 443
+            elif self.scheme == "file" and self.path == "/":
+                self.path = "index.html"
 
             if ":" in self.host:
                 self.host, port = self.host.split(":", 1)
@@ -40,36 +42,40 @@ class URL:
             type=socket.SOCK_STREAM,
             proto=socket.IPPROTO_TCP,
         )
-        s.connect((self.host, self.port))
+        if self.scheme == "file":
+            print(self.path)
+            with open(self.path, 'r') as f:
+                return f.read()
+        else:
+            s.connect((self.host, self.port))
 
-        if self.scheme == "https":
-            ctx = ssl.create_default_context()
-            s = ctx.wrap_socket(s, server_hostname=self.host)
+            if self.scheme == "https":
+                ctx = ssl.create_default_context()
+                s = ctx.wrap_socket(s, server_hostname=self.host)
 
-        request = "GET {} HTTP/1.0\r\n".format(self.path)
-        request += "Host: {}\r\n".format(self.host)
-        request += "\r\n"
+            request = "GET {} HTTP/1.0\r\n".format(self.path)
+            request += "Host: {}\r\n".format(self.host)
+            request += "\r\n"
 
-        s.send(request.encode("utf8"))
-        response = s.makefile("r", encoding="utf8", newline="\r\n")
+            s.send(request.encode("utf8"))
+            response = s.makefile("r", encoding="utf8", newline="\r\n")
 
-        statusline = response.readline()
-        version, status, explanation = statusline.split(" ", 2)
+            statusline = response.readline()
+            version, status, explanation = statusline.split(" ", 2)
 
-        response_headers = {}
-        while True:
-            line = response.readline()
-            if line == "\r\n": break
-            header, value = line.split(":", 1)
-            response_headers[header.casefold()] = value.strip()
+            response_headers = {}
+            while True:
+                line = response.readline()
+                if line == "\r\n": break
+                header, value = line.split(":", 1)
+                response_headers[header.casefold()] = value.strip()
 
-        assert "transfer-encoding" not in response_headers
-        assert "content-encoding" not in response_headers
+            assert "transfer-encoding" not in response_headers
+            assert "content-encoding" not in response_headers
 
-        content = response.read()
-        s.close()
-
-        return content
+            content = response.read()
+            s.close()
+            return content
 
     @wbetools.js_hide
     def __repr__(self):
